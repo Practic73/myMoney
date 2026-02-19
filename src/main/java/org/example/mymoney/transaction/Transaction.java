@@ -39,5 +39,9 @@ public class Transaction {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "user_id")
     private User user;
+
+    @Builder.Default
+    @Column(nullable = false)
+    private boolean recurring = false;
 }
 

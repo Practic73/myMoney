@@ -5,18 +5,53 @@ import CategoryManager from "./components/CategoryManager.jsx";
 import TransactionForm from "./components/TransactionForm.jsx";
 import Dashboard from "./components/Dashboard.jsx";
 import BalanceView from "./components/BalanceView.jsx";
+import RecurringManager from "./components/RecurringManager.jsx";
 import { attachToken, apiClient } from "./api/client.js";
 
 const CATEGORY_ERROR = "Не удалось загрузить категории";
 const TRANSACTION_ERROR = "Не удалось загрузить транзакции";
 const BALANCE_ERROR = "Не удалось загрузить остатки";
+const RECURRING_ERROR = "Не удалось загрузить автоплатежи";
 const INITIAL_BALANCE = { totalIncome: 0, totalExpense: 0, currentBalance: 0 };
+const formatDate = (date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const buildPresetRange = (preset) => {
+  const today = new Date();
+  const todayStr = formatDate(today);
+
+  switch (preset) {
+    case "DAY":
+      return { preset, startDate: todayStr, endDate: todayStr };
+    case "MONTH":
+      return {
+        preset,
+        startDate: formatDate(new Date(today.getFullYear(), today.getMonth(), 1)),
+        endDate: todayStr,
+      };
+    case "YEAR":
+      return {
+        preset,
+        startDate: formatDate(new Date(today.getFullYear(), 0, 1)),
+        endDate: todayStr,
+      };
+    default:
+      return { preset: "ALL", startDate: null, endDate: null };
+  }
+};
+const TRANSACTION_LIMIT = 50;
 
 const App = () => {
   const { token, setToken } = useAuth();
   const [categories, setCategories] = useState([]);
   const [transactions, setTransactions] = useState([]);
+  const [recurringTransactions, setRecurringTransactions] = useState([]);
   const [balance, setBalance] = useState(INITIAL_BALANCE);
+  const [transactionFilter, setTransactionFilter] = useState(() => buildPresetRange("MONTH"));
   const [error, setError] = useState("");
 
   const safeClearError = (message) => {
@@ -39,7 +74,14 @@ const App = () => {
   const fetchTransactions = useCallback(async () => {
     if (!token) return [];
     try {
-      const { data } = await apiClient.get("/transactions", { params: { limit: 10 } });
+      const params = { limit: TRANSACTION_LIMIT };
+      if (transactionFilter.startDate) {
+        params.startDate = transactionFilter.startDate;
+      }
+      if (transactionFilter.endDate) {
+        params.endDate = transactionFilter.endDate;
+      }
+      const { data } = await apiClient.get("/transactions", { params });
       setTransactions(data);
       safeClearError(TRANSACTION_ERROR);
       return data;
@@ -47,7 +89,7 @@ const App = () => {
       setError(TRANSACTION_ERROR);
       return [];
     }
-  }, [token]);
+  }, [token, transactionFilter]);
 
   const fetchBalance = useCallback(async () => {
     if (!token) return null;
@@ -62,20 +104,40 @@ const App = () => {
     }
   }, [token]);
 
+  const fetchRecurringTransactions = useCallback(async () => {
+    if (!token) return [];
+    try {
+      const { data } = await apiClient.get("/recurring");
+      setRecurringTransactions(data);
+      safeClearError(RECURRING_ERROR);
+      return data;
+    } catch (err) {
+      setError(RECURRING_ERROR);
+      return [];
+    }
+  }, [token]);
+
   useEffect(() => {
     if (token) {
       attachToken(token);
       setError("");
       fetchCategories();
-      fetchTransactions();
       fetchBalance();
+      fetchRecurringTransactions();
     } else {
       attachToken(null);
       setCategories([]);
       setTransactions([]);
+      setRecurringTransactions([]);
       setBalance(INITIAL_BALANCE);
     }
-  }, [token, fetchCategories, fetchTransactions, fetchBalance]);
+  }, [token, fetchCategories, fetchBalance, fetchRecurringTransactions]);
+
+  useEffect(() => {
+    if (token) {
+      fetchTransactions();
+    }
+  }, [token, fetchTransactions]);
 
   const handleLogout = useCallback(() => {
     setToken(null);
@@ -106,14 +168,45 @@ const App = () => {
       await fetchCategories();
       await fetchTransactions();
       await fetchBalance();
+      await fetchRecurringTransactions();
     },
-    [token, fetchCategories, fetchTransactions, fetchBalance]
+    [token, fetchCategories, fetchTransactions, fetchBalance, fetchRecurringTransactions]
   );
 
   const handleTransactionCreated = useCallback(async () => {
     await fetchTransactions();
     await fetchBalance();
   }, [fetchTransactions, fetchBalance]);
+
+  const handleRangePresetChange = useCallback((preset) => {
+    setTransactionFilter(buildPresetRange(preset));
+  }, []);
+
+  const handleCustomRangeChange = useCallback((range) => {
+    setTransactionFilter({
+      preset: "CUSTOM",
+      startDate: range.startDate ?? null,
+      endDate: range.endDate ?? null,
+    });
+  }, []);
+
+  const handleCreateRecurring = useCallback(
+    async (payload) => {
+      if (!token) return;
+      await apiClient.post("/recurring", payload);
+      await fetchRecurringTransactions();
+    },
+    [token, fetchRecurringTransactions]
+  );
+
+  const handleDeleteRecurring = useCallback(
+    async (recurringId) => {
+      if (!token) return;
+      await apiClient.delete(`/recurring/${recurringId}`);
+      await fetchRecurringTransactions();
+    },
+    [token, fetchRecurringTransactions]
+  );
 
   const content = useMemo(() => {
     if (!token) {
@@ -153,19 +246,30 @@ const App = () => {
           </section>
           <section className="grid gap-6 lg:grid-cols-3" id="dashboard">
             <div className="lg:col-span-2 space-y-6">
-              <Dashboard transactions={transactions} />
+              <Dashboard
+                transactions={transactions}
+                filter={transactionFilter}
+                onPresetChange={handleRangePresetChange}
+                onCustomRangeChange={handleCustomRangeChange}
+              />
               <TransactionForm
                 categories={categories}
                 loadCategories={fetchCategories}
                 onTransactionCreated={handleTransactionCreated}
               />
             </div>
-            <aside>
+            <aside className="space-y-6">
               <CategoryManager
                 categories={categories}
                 onCreateCategory={handleCreateCategory}
                 onToggleFavorite={handleToggleFavorite}
                 onDeleteCategory={handleDeleteCategory}
+              />
+              <RecurringManager
+                categories={categories}
+                recurring={recurringTransactions}
+                onCreateRecurring={handleCreateRecurring}
+                onDeleteRecurring={handleDeleteRecurring}
               />
             </aside>
           </section>
@@ -182,12 +286,18 @@ const App = () => {
     transactions,
     categories,
     balance,
+    transactionFilter,
+    recurringTransactions,
     handleLogout,
     fetchCategories,
     handleTransactionCreated,
     handleCreateCategory,
     handleToggleFavorite,
     handleDeleteCategory,
+    handleRangePresetChange,
+    handleCustomRangeChange,
+    handleCreateRecurring,
+    handleDeleteRecurring,
     error,
   ]);
 

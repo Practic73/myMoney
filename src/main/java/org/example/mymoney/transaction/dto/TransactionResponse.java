@@ -18,5 +18,6 @@ public class TransactionResponse {
     Long categoryId;
     String categoryName;
     boolean favoriteCategory;
+    boolean recurring;
 }
 

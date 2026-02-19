@@ -11,6 +11,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -20,6 +23,8 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 @RequiredArgsConstructor
 public class TransactionService {
 
+    private static final LocalTime DAY_END = LocalTime.of(23, 59, 59);
+
     private final TransactionRepository transactionRepository;
     private final CategoryRepository categoryRepository;
     private final CurrentUserService currentUserService;
@@ -28,7 +33,7 @@ public class TransactionService {
     public TransactionResponse create(TransactionRequest request) {
         User user = currentUserService.getCurrentUser();
         Category category = categoryRepository.findByIdAndUserId(request.getCategoryId(), user.getId())
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Категория не найдена"));
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Category not found"));
 
         Transaction transaction = Transaction.builder()
                 .amount(request.getAmount())
@@ -42,9 +47,11 @@ public class TransactionService {
     }
 
     @Transactional(readOnly = true)
-    public List<TransactionResponse> findAll(Integer limit) {
+    public List<TransactionResponse> findAll(Integer limit, LocalDate startDate, LocalDate endDate) {
         User user = currentUserService.getCurrentUser();
-        List<Transaction> transactions = transactionRepository.findAllByUserIdOrderByTransactionDateDesc(user.getId());
+        LocalDateTime start = startDate != null ? startDate.atStartOfDay() : null;
+        LocalDateTime end = endDate != null ? endDate.atTime(DAY_END) : null;
+        List<Transaction> transactions = transactionRepository.findAllByUserIdAndDateRange(user.getId(), start, end);
         long max = limit != null && limit > 0 ? limit : transactions.size();
         return transactions.stream()
                 .limit(max)
@@ -62,6 +69,7 @@ public class TransactionService {
                 .categoryId(transaction.getCategory().getId())
                 .categoryName(transaction.getCategory().getName())
                 .favoriteCategory(transaction.getCategory().isFavorite())
+                .recurring(transaction.isRecurring())
                 .build();
     }
 }

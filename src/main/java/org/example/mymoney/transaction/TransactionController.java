@@ -4,9 +4,11 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.example.mymoney.transaction.dto.TransactionRequest;
 import org.example.mymoney.transaction.dto.TransactionResponse;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.util.List;
 
 @RestController
@@ -22,8 +24,12 @@ public class TransactionController {
     }
 
     @GetMapping
-    public ResponseEntity<List<TransactionResponse>> list(@RequestParam(value = "limit", required = false) Integer limit) {
-        return ResponseEntity.ok(transactionService.findAll(limit));
+    public ResponseEntity<List<TransactionResponse>> list(
+            @RequestParam(value = "limit", required = false) Integer limit,
+            @RequestParam(value = "startDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(value = "endDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate
+    ) {
+        return ResponseEntity.ok(transactionService.findAll(limit, startDate, endDate));
     }
 }
 
