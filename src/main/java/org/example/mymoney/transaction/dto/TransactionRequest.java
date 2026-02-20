@@ -7,6 +7,7 @@ import org.example.mymoney.transaction.TransactionType;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Set;
 
 @Data
 public class TransactionRequest {
@@ -24,5 +25,9 @@ public class TransactionRequest {
 
     @NotNull
     private Long categoryId;
+
+    private Set<String> tags;
+
+    private Long goalId;
 }
 

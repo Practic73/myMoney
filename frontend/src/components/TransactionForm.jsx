@@ -1,21 +1,18 @@
-﻿import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import apiClient from "../api/client.js";
 
-const TransactionForm = ({ categories, loadCategories, onTransactionCreated }) => {
+const TransactionForm = ({ categories, goals = [], onTransactionCreated }) => {
   const [form, setForm] = useState({
     amount: "",
     description: "",
     transactionDate: new Date().toISOString().slice(0, 16),
     categoryId: "",
+    goalId: "",
     type: "EXPENSE",
   });
+  const [tags, setTags] = useState([]);
+  const [tagInput, setTagInput] = useState("");
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (typeof loadCategories === "function") {
-      loadCategories();
-    }
-  }, [loadCategories]);
 
   useEffect(() => {
     if (categories.length && !form.categoryId) {
@@ -36,10 +33,36 @@ const TransactionForm = ({ categories, loadCategories, onTransactionCreated }) =
       transactionDate: form.transactionDate.length === 16 ? `${form.transactionDate}:00` : form.transactionDate,
       categoryId: Number(form.categoryId),
     };
+    if (form.goalId) {
+      payload.goalId = Number(form.goalId);
+    }
+    if (tags.length) {
+      payload.tags = tags;
+    }
     await apiClient.post("/transactions", payload);
     setBusy(false);
     setForm((prev) => ({ ...prev, amount: "", description: "" }));
+    setTags([]);
+    setTagInput("");
     onTransactionCreated();
+  };
+
+  const handleTagAdd = () => {
+    const normalized = tagInput.trim();
+    if (!normalized || tags.includes(normalized)) return;
+    setTags((prev) => [...prev, normalized]);
+    setTagInput("");
+  };
+
+  const handleTagKeyDown = (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      handleTagAdd();
+    }
+  };
+
+  const handleRemoveTag = (tag) => {
+    setTags((prev) => prev.filter((item) => item !== tag));
   };
 
   const typeButtonClasses = (selected) =>
@@ -117,6 +140,17 @@ const TransactionForm = ({ categories, loadCategories, onTransactionCreated }) =
             </p>
           )}
         </div>
+        <div>
+          <label className="mb-1 block text-sm text-slate-400">Цель (опционально)</label>
+          <select value={form.goalId} onChange={(e) => setForm((prev) => ({ ...prev, goalId: e.target.value }))}>
+            <option value="">Без цели</option>
+            {goals.map((goal) => (
+              <option value={goal.id} key={goal.id}>
+                {goal.title}
+              </option>
+            ))}
+          </select>
+        </div>
         <div className="md:col-span-2">
           <label className="mb-1 block text-sm text-slate-400">Описание</label>
           <textarea
@@ -125,6 +159,45 @@ const TransactionForm = ({ categories, loadCategories, onTransactionCreated }) =
             onChange={(e) => setForm((prev) => ({ ...prev, description: e.target.value }))}
             placeholder="Комментарий к операции"
           />
+        </div>
+        <div className="md:col-span-2">
+          <label className="mb-1 block text-sm text-slate-400">Теги</label>
+          <div className="flex flex-wrap gap-2">
+            {tags.map((tag) => (
+              <span
+                key={tag}
+                className="flex items-center gap-2 rounded-full border border-emerald-400/40 bg-emerald-500/10 px-3 py-1 text-xs text-emerald-100"
+              >
+                #{tag}
+                <button
+                  type="button"
+                  className="text-emerald-300 hover:text-emerald-100"
+                  onClick={() => handleRemoveTag(tag)}
+                  aria-label={`Удалить тег ${tag}`}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            {!tags.length && <p className="text-xs text-slate-500">Например: #дом, #спорт…</p>}
+          </div>
+          <div className="mt-2 flex gap-2">
+            <input
+              type="text"
+              value={tagInput}
+              onChange={(e) => setTagInput(e.target.value)}
+              onKeyDown={handleTagKeyDown}
+              placeholder="Введите тег и нажмите Enter"
+            />
+            <button
+              type="button"
+              className="secondary whitespace-nowrap px-3"
+              onClick={handleTagAdd}
+              disabled={!tagInput.trim()}
+            >
+              Добавить
+            </button>
+          </div>
         </div>
         <div className="md:col-span-2">
           <button className="primary w-full" type="submit" disabled={busy}>

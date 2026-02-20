@@ -1,4 +1,5 @@
-﻿import TransactionList from "./TransactionList.jsx";
+import { useMemo } from "react";
+import TransactionList from "./TransactionList.jsx";
 
 const moneyFormatter = new Intl.NumberFormat("ru-RU", {
   style: "currency",
@@ -12,11 +13,16 @@ const presetOptions = [
   { key: "ALL", label: "Все" },
 ];
 
-const Dashboard = ({
+const TransactionsBoard = ({
   transactions,
+  categories = [],
   filter,
   onPresetChange = () => {},
   onCustomRangeChange = () => {},
+  onSearchChange = () => {},
+  onTagToggle = () => {},
+  onClearTags = () => {},
+  onCategoryFilterChange = () => {},
 }) => {
   const totals = transactions.reduce(
     (acc, transaction) => {
@@ -37,6 +43,20 @@ const Dashboard = ({
       endDate: field === "endDate" ? event.target.value || null : filter?.endDate ?? null,
     });
   };
+
+  const availableTags = useMemo(() => {
+    const tags = new Set(filter?.tags ?? []);
+    transactions.forEach((transaction) => {
+      (transaction.tags ?? []).forEach((tag) => {
+        if (tag) {
+          tags.add(tag);
+        }
+      });
+    });
+    return Array.from(tags);
+  }, [transactions, filter?.tags]);
+
+  const categoryValue = filter?.categoryId ?? "";
 
   return (
     <div className="card space-y-5" id="dashboard">
@@ -64,8 +84,7 @@ const Dashboard = ({
         <div className="flex flex-wrap gap-2">
           {presetOptions.map((option) => {
             const isActive = filter?.preset === option.key;
-            const baseClasses =
-              "rounded-full border px-3 py-1 transition text-xs font-semibold";
+            const baseClasses = "rounded-full border px-3 py-1 transition text-xs font-semibold";
             const activeClasses = isActive
               ? "border-emerald-400 bg-emerald-500/10 text-emerald-200"
               : "border-slate-700 text-slate-400 hover:border-emerald-400 hover:text-emerald-200";
@@ -100,6 +119,72 @@ const Dashboard = ({
               className="rounded-xl border border-slate-700 bg-slate-900 px-2 py-1 text-slate-200"
             />
           </label>
+          <label className="flex items-center gap-2">
+            <span>категория</span>
+            <div className="w-40">
+              <select
+                value={categoryValue}
+                onChange={(event) => onCategoryFilterChange(event.target.value)}
+                className="w-full text-slate-200"
+              >
+                <option value="">Все</option>
+                {categories.map((category) => (
+                  <option value={category.id} key={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </label>
+        </div>
+      </div>
+      <div className="space-y-3 rounded-2xl border border-slate-800/60 bg-slate-900/30 p-4">
+        <div className="flex flex-col gap-3 md:flex-row md:items-end">
+          <div className="flex-1">
+            <label className="mb-1 block text-xs uppercase tracking-[0.2em] text-slate-500">
+              Поиск по описанию
+            </label>
+            <input
+              type="search"
+              value={filter?.searchQuery ?? ""}
+              onChange={(event) => onSearchChange(event.target.value)}
+              placeholder="Например, «аренда» или «магазин»"
+            />
+          </div>
+          <p className="text-xs text-slate-500 md:w-56">
+            Нажмите на тег ниже — только операции с выбранными тегами останутся в списке.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {availableTags.length ? (
+            availableTags.map((tag) => {
+              const active = filter?.tags?.includes(tag);
+              const activeClasses = active
+                ? "border-sky-400 bg-sky-500/10 text-sky-100"
+                : "border-slate-700 text-slate-400 hover:border-slate-500";
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${activeClasses}`}
+                  onClick={() => onTagToggle(tag)}
+                >
+                  #{tag}
+                </button>
+              );
+            })
+          ) : (
+            <p className="text-xs text-slate-500">Добавьте операции с тегами, чтобы фильтровать историю.</p>
+          )}
+          {filter?.tags?.length ? (
+            <button
+              type="button"
+              className="rounded-full border border-rose-400/60 px-3 py-1 text-xs font-semibold text-rose-200"
+              onClick={onClearTags}
+            >
+              Сбросить теги
+            </button>
+          ) : null}
         </div>
       </div>
       <TransactionList transactions={transactions} />
@@ -107,4 +192,4 @@ const Dashboard = ({
   );
 };
 
-export default Dashboard;
+export default TransactionsBoard;

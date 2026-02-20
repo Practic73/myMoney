@@ -1,18 +1,22 @@
-﻿import { useCallback, useEffect, useMemo, useState } from "react";
+﻿import { useCallback, useEffect, useState } from "react";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./context/AuthContext.jsx";
 import AuthPanel from "./components/AuthPanel.jsx";
-import CategoryManager from "./components/CategoryManager.jsx";
-import TransactionForm from "./components/TransactionForm.jsx";
-import Dashboard from "./components/Dashboard.jsx";
-import BalanceView from "./components/BalanceView.jsx";
-import RecurringManager from "./components/RecurringManager.jsx";
 import { attachToken, apiClient } from "./api/client.js";
+import AppLayout from "./components/layout/AppLayout.jsx";
+import QuickAddTransaction from "./components/QuickAddTransaction.jsx";
+import HomeDashboard from "./pages/HomeDashboard.jsx";
+import TransactionsPage from "./pages/TransactionsPage.jsx";
+import GoalsPage from "./pages/GoalsPage.jsx";
+import RecurringPage from "./pages/RecurringPage.jsx";
+import SettingsPage from "./pages/SettingsPage.jsx";
 
 const CATEGORY_ERROR = "Не удалось загрузить категории";
 const TRANSACTION_ERROR = "Не удалось загрузить транзакции";
-const BALANCE_ERROR = "Не удалось загрузить остатки";
 const RECURRING_ERROR = "Не удалось загрузить автоплатежи";
-const INITIAL_BALANCE = { totalIncome: 0, totalExpense: 0, currentBalance: 0 };
+const GOAL_ERROR = "Не удалось загрузить цели";
+const SUMMARY_ERROR = "Не удалось обновить дашборд";
+
 const formatDate = (date) => {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -43,6 +47,7 @@ const buildPresetRange = (preset) => {
       return { preset: "ALL", startDate: null, endDate: null };
   }
 };
+
 const TRANSACTION_LIMIT = 50;
 
 const App = () => {
@@ -50,9 +55,16 @@ const App = () => {
   const [categories, setCategories] = useState([]);
   const [transactions, setTransactions] = useState([]);
   const [recurringTransactions, setRecurringTransactions] = useState([]);
-  const [balance, setBalance] = useState(INITIAL_BALANCE);
-  const [transactionFilter, setTransactionFilter] = useState(() => buildPresetRange("MONTH"));
+  const [goals, setGoals] = useState([]);
+  const [dashboardSummary, setDashboardSummary] = useState(null);
+  const [transactionFilter, setTransactionFilter] = useState(() => ({
+    ...buildPresetRange("MONTH"),
+    searchQuery: "",
+    tags: [],
+    categoryId: "",
+  }));
   const [error, setError] = useState("");
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
 
   const safeClearError = (message) => {
     setError((prev) => (prev === message ? "" : prev));
@@ -81,6 +93,15 @@ const App = () => {
       if (transactionFilter.endDate) {
         params.endDate = transactionFilter.endDate;
       }
+      if (transactionFilter.searchQuery?.trim()) {
+        params.searchQuery = transactionFilter.searchQuery.trim();
+      }
+      if (transactionFilter.categoryId) {
+        params.categoryId = Number(transactionFilter.categoryId);
+      }
+      if (transactionFilter.tags?.length) {
+        params.tags = transactionFilter.tags;
+      }
       const { data } = await apiClient.get("/transactions", { params });
       setTransactions(data);
       safeClearError(TRANSACTION_ERROR);
@@ -90,19 +111,6 @@ const App = () => {
       return [];
     }
   }, [token, transactionFilter]);
-
-  const fetchBalance = useCallback(async () => {
-    if (!token) return null;
-    try {
-      const { data } = await apiClient.get("/stats/balance");
-      setBalance(data);
-      safeClearError(BALANCE_ERROR);
-      return data;
-    } catch (err) {
-      setError(BALANCE_ERROR);
-      return null;
-    }
-  }, [token]);
 
   const fetchRecurringTransactions = useCallback(async () => {
     if (!token) return [];
@@ -117,21 +125,49 @@ const App = () => {
     }
   }, [token]);
 
+  const fetchGoals = useCallback(async () => {
+    if (!token) return [];
+    try {
+      const { data } = await apiClient.get("/goals");
+      setGoals(data);
+      safeClearError(GOAL_ERROR);
+      return data;
+    } catch (err) {
+      setError(GOAL_ERROR);
+      return [];
+    }
+  }, [token]);
+
+  const fetchDashboardSummary = useCallback(async () => {
+    if (!token) return null;
+    try {
+      const { data } = await apiClient.get("/dashboard/summary");
+      setDashboardSummary(data);
+      safeClearError(SUMMARY_ERROR);
+      return data;
+    } catch (err) {
+      setError(SUMMARY_ERROR);
+      return null;
+    }
+  }, [token]);
+
   useEffect(() => {
     if (token) {
       attachToken(token);
       setError("");
       fetchCategories();
-      fetchBalance();
       fetchRecurringTransactions();
+      fetchGoals();
+      fetchDashboardSummary();
     } else {
       attachToken(null);
       setCategories([]);
       setTransactions([]);
       setRecurringTransactions([]);
-      setBalance(INITIAL_BALANCE);
+      setGoals([]);
+      setDashboardSummary(null);
     }
-  }, [token, fetchCategories, fetchBalance, fetchRecurringTransactions]);
+  }, [token, fetchCategories, fetchRecurringTransactions, fetchGoals, fetchDashboardSummary]);
 
   useEffect(() => {
     if (token) {
@@ -155,7 +191,7 @@ const App = () => {
   const handleToggleFavorite = useCallback(
     async (categoryId) => {
       if (!token) return;
-      await apiClient.patch(`/categories/${categoryId}/favorite`);
+      await apiClient.patch(/categories//favorite);
       await fetchCategories();
     },
     [token, fetchCategories]
@@ -164,30 +200,59 @@ const App = () => {
   const handleDeleteCategory = useCallback(
     async (categoryId) => {
       if (!token) return;
-      await apiClient.delete(`/categories/${categoryId}`);
+      await apiClient.delete(/categories/);
       await fetchCategories();
       await fetchTransactions();
-      await fetchBalance();
+      await fetchDashboardSummary();
       await fetchRecurringTransactions();
     },
-    [token, fetchCategories, fetchTransactions, fetchBalance, fetchRecurringTransactions]
+    [token, fetchCategories, fetchTransactions, fetchDashboardSummary, fetchRecurringTransactions]
   );
 
   const handleTransactionCreated = useCallback(async () => {
-    await fetchTransactions();
-    await fetchBalance();
-  }, [fetchTransactions, fetchBalance]);
+    await Promise.all([fetchTransactions(), fetchGoals(), fetchDashboardSummary()]);
+  }, [fetchTransactions, fetchGoals, fetchDashboardSummary]);
 
   const handleRangePresetChange = useCallback((preset) => {
-    setTransactionFilter(buildPresetRange(preset));
+    setTransactionFilter((prev) => ({
+      ...prev,
+      ...buildPresetRange(preset),
+    }));
   }, []);
 
   const handleCustomRangeChange = useCallback((range) => {
-    setTransactionFilter({
+    setTransactionFilter((prev) => ({
+      ...prev,
       preset: "CUSTOM",
       startDate: range.startDate ?? null,
       endDate: range.endDate ?? null,
+    }));
+  }, []);
+
+  const handleSearchChange = useCallback((value) => {
+    setTransactionFilter((prev) => ({
+      ...prev,
+      searchQuery: value,
+    }));
+  }, []);
+
+  const handleTagFilterToggle = useCallback((tag) => {
+    setTransactionFilter((prev) => {
+      const exists = prev.tags.includes(tag);
+      const tags = exists ? prev.tags.filter((item) => item !== tag) : [...prev.tags, tag];
+      return { ...prev, tags };
     });
+  }, []);
+
+  const handleClearTagFilters = useCallback(() => {
+    setTransactionFilter((prev) => ({ ...prev, tags: [] }));
+  }, []);
+
+  const handleCategoryFilterChange = useCallback((value) => {
+    setTransactionFilter((prev) => ({
+      ...prev,
+      categoryId: value,
+    }));
   }, []);
 
   const handleCreateRecurring = useCallback(
@@ -195,113 +260,125 @@ const App = () => {
       if (!token) return;
       await apiClient.post("/recurring", payload);
       await fetchRecurringTransactions();
+      await fetchDashboardSummary();
     },
-    [token, fetchRecurringTransactions]
+    [token, fetchRecurringTransactions, fetchDashboardSummary]
   );
 
   const handleDeleteRecurring = useCallback(
     async (recurringId) => {
       if (!token) return;
-      await apiClient.delete(`/recurring/${recurringId}`);
+      await apiClient.delete(/recurring/);
       await fetchRecurringTransactions();
+      await fetchDashboardSummary();
     },
-    [token, fetchRecurringTransactions]
+    [token, fetchRecurringTransactions, fetchDashboardSummary]
   );
 
-  const content = useMemo(() => {
-    if (!token) {
-      return (
-        <div className="min-h-screen flex items-center justify-center bg-slate-950/90">
-          <AuthPanel />
-        </div>
-      );
-    }
+  const handleCreateGoal = useCallback(
+    async (payload) => {
+      if (!token) return;
+      await apiClient.post("/goals", payload);
+      await Promise.all([fetchGoals(), fetchDashboardSummary()]);
+    },
+    [token, fetchGoals, fetchDashboardSummary]
+  );
 
+  const handleDeleteGoal = useCallback(
+    async (goalId) => {
+      if (!token) return;
+      await apiClient.delete(/goals/);
+      await Promise.all([fetchGoals(), fetchDashboardSummary()]);
+    },
+    [token, fetchGoals, fetchDashboardSummary]
+  );
+
+  const handleDepositGoal = useCallback(
+    async (goalId, amount) => {
+      if (!token) return;
+      await apiClient.post(/goals//deposit, { amount });
+      await Promise.all([fetchGoals(), fetchTransactions(), fetchDashboardSummary()]);
+    },
+    [token, fetchGoals, fetchTransactions, fetchDashboardSummary]
+  );
+
+  if (!token) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100">
-        <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-10">
-          <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-            <div>
-              <p className="text-sm uppercase tracking-[0.3em] text-slate-400">myMoney</p>
-              <h1 className="text-2xl font-semibold">Личный финансовый дашборд</h1>
-            </div>
-            <div className="flex items-center gap-4">
-              <nav className="flex gap-2 text-sm">
-                <a href="#dashboard" className="rounded-xl border border-slate-700 px-3 py-1 hover:border-emerald-400">
-                  Дашборд
-                </a>
-                <a href="#balance" className="rounded-xl border border-slate-700 px-3 py-1 hover:border-emerald-400">
-                  Остатки
-                </a>
-              </nav>
-              <button className="secondary" onClick={handleLogout}>
-                Выйти
-              </button>
-            </div>
-          </div>
-        </header>
-        <main className="mx-auto max-w-6xl space-y-6 px-6 py-8">
-          <section id="balance">
-            <BalanceView balance={balance} />
-          </section>
-          <section className="grid gap-6 lg:grid-cols-3" id="dashboard">
-            <div className="lg:col-span-2 space-y-6">
-              <Dashboard
+      <div className="flex min-h-screen items-center justify-center bg-slate-950/90">
+        <AuthPanel />
+      </div>
+    );
+  }
+
+  return (
+    <BrowserRouter>
+      <AppLayout onLogout={handleLogout} onOpenQuickAdd={() => setQuickAddOpen(true)}>
+        <Routes>
+          <Route
+            path="/"
+            element={<HomeDashboard summary={dashboardSummary} onRefresh={fetchDashboardSummary} />}
+          />
+          <Route
+            path="/transactions"
+            element={
+              <TransactionsPage
                 transactions={transactions}
+                categories={categories}
+                goals={goals}
                 filter={transactionFilter}
                 onPresetChange={handleRangePresetChange}
                 onCustomRangeChange={handleCustomRangeChange}
-              />
-              <TransactionForm
-                categories={categories}
-                loadCategories={fetchCategories}
+                onSearchChange={handleSearchChange}
+                onTagToggle={handleTagFilterToggle}
+                onClearTags={handleClearTagFilters}
+                onCategoryFilterChange={handleCategoryFilterChange}
                 onTransactionCreated={handleTransactionCreated}
-              />
-            </div>
-            <aside className="space-y-6">
-              <CategoryManager
-                categories={categories}
                 onCreateCategory={handleCreateCategory}
                 onToggleFavorite={handleToggleFavorite}
                 onDeleteCategory={handleDeleteCategory}
               />
-              <RecurringManager
+            }
+          />
+          <Route
+            path="/goals"
+            element={
+              <GoalsPage
+                goals={goals}
+                onCreateGoal={handleCreateGoal}
+                onDepositGoal={handleDepositGoal}
+                onDeleteGoal={handleDeleteGoal}
+              />
+            }
+          />
+          <Route
+            path="/recurring"
+            element={
+              <RecurringPage
                 categories={categories}
                 recurring={recurringTransactions}
                 onCreateRecurring={handleCreateRecurring}
                 onDeleteRecurring={handleDeleteRecurring}
               />
-            </aside>
-          </section>
-        </main>
-        {error && (
-          <div className="fixed bottom-6 right-6 rounded-xl bg-rose-600/90 px-4 py-3 text-sm font-medium">
-            {error}
-          </div>
-        )}
-      </div>
-    );
-  }, [
-    token,
-    transactions,
-    categories,
-    balance,
-    transactionFilter,
-    recurringTransactions,
-    handleLogout,
-    fetchCategories,
-    handleTransactionCreated,
-    handleCreateCategory,
-    handleToggleFavorite,
-    handleDeleteCategory,
-    handleRangePresetChange,
-    handleCustomRangeChange,
-    handleCreateRecurring,
-    handleDeleteRecurring,
-    error,
-  ]);
-
-  return content;
+            }
+          />
+          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </AppLayout>
+      <QuickAddTransaction
+        open={quickAddOpen}
+        onClose={() => setQuickAddOpen(false)}
+        categories={categories}
+        goals={goals}
+        onTransactionCreated={handleTransactionCreated}
+      />
+      {error && (
+        <div className="fixed bottom-6 right-6 z-40 rounded-xl bg-rose-600/90 px-4 py-3 text-sm font-medium">
+          {error}
+        </div>
+      )}
+    </BrowserRouter>
+  );
 };
 
 export default App;

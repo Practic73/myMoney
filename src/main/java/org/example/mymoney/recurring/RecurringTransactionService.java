@@ -57,6 +57,18 @@ public class RecurringTransactionService {
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
+    public List<RecurringTransactionResponse> findUpcoming(int limit) {
+        User user = currentUserService.getCurrentUser();
+        return recurringTransactionRepository.findAllByUserIdOrderByNextExecutionDateAsc(user.getId())
+                .stream()
+                .filter(RecurringTransaction::isEnabled)
+                .filter(item -> !item.getNextExecutionDate().isBefore(LocalDate.now()))
+                .limit(limit)
+                .map(this::toResponse)
+                .collect(Collectors.toList());
+    }
+
     @Transactional
     public void delete(Long id) {
         User user = currentUserService.getCurrentUser();

@@ -22,10 +22,12 @@ public class BalanceService {
         Long userId = currentUserService.getCurrentUser().getId();
         BigDecimal income = scale(transactionRepository.sumAmountByTypeAndUserId(userId, TransactionType.INCOME));
         BigDecimal expense = scale(transactionRepository.sumAmountByTypeAndUserId(userId, TransactionType.EXPENSE));
-        BigDecimal balance = income.subtract(expense).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal transfers = scale(transactionRepository.sumAmountByTypeAndUserId(userId, TransactionType.TRANSFER_TO_GOAL));
+        BigDecimal totalExpense = expense.add(transfers).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal balance = income.subtract(totalExpense).setScale(2, RoundingMode.HALF_UP);
         return BalanceResponse.builder()
                 .totalIncome(income)
-                .totalExpense(expense)
+                .totalExpense(totalExpense)
                 .currentBalance(balance)
                 .build();
     }

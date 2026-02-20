@@ -6,6 +6,7 @@ import org.example.mymoney.transaction.TransactionType;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Set;
 
 @Value
 @Builder
@@ -19,5 +20,11 @@ public class TransactionResponse {
     String categoryName;
     boolean favoriteCategory;
     boolean recurring;
+    Set<String> tags;
+    Long goalId;
+    String goalTitle;
+    String goalColor;
+    BigDecimal goalTargetAmount;
+    BigDecimal goalCurrentAmount;
 }
 

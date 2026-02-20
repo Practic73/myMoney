@@ -3,6 +3,7 @@ package org.example.mymoney.user;
 import jakarta.persistence.*;
 import lombok.*;
 import org.example.mymoney.category.Category;
+import org.example.mymoney.goal.Goal;
 import org.example.mymoney.transaction.Transaction;
 
 import java.util.HashSet;
@@ -33,5 +34,9 @@ public class User {
     @Builder.Default
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
     private Set<Transaction> transactions = new HashSet<>();
+
+    @Builder.Default
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
+    private Set<Goal> goals = new HashSet<>();
 }
 

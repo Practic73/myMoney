@@ -2,5 +2,6 @@ package org.example.mymoney.transaction;
 
 public enum TransactionType {
     INCOME,
-    EXPENSE
+    EXPENSE,
+    TRANSFER_TO_GOAL
 }

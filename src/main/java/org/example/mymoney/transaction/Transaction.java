@@ -3,10 +3,13 @@ package org.example.mymoney.transaction;
 import jakarta.persistence.*;
 import lombok.*;
 import org.example.mymoney.category.Category;
+import org.example.mymoney.goal.Goal;
 import org.example.mymoney.user.User;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 @Entity
 @Table(name = "transactions")
@@ -32,7 +35,7 @@ public class Transaction {
     @Column(name = "transaction_date", nullable = false)
     private LocalDateTime transactionDate;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "category_id")
     private Category category;
 
@@ -43,5 +46,15 @@ public class Transaction {
     @Builder.Default
     @Column(nullable = false)
     private boolean recurring = false;
+
+    @Builder.Default
+    @ElementCollection
+    @CollectionTable(name = "transaction_tags", joinColumns = @JoinColumn(name = "transaction_id"))
+    @Column(name = "tag")
+    private Set<String> tags = new LinkedHashSet<>();
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "goal_id")
+    private Goal goal;
 }
 
